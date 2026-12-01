@@ -207,9 +207,21 @@ class Settings:
     news_topics: str = DEFAULT_NEWS_TOPICS
     persona: str = DEFAULT_PERSONA
     system_prompt: str = DEFAULT_SYSTEM_PROMPT
+    google_credentials_file: str = "google_credentials.json"
+    google_token_file: str = "google_token.json"
+    google_calendar_id: str = "primary"
+    google_timezone: str = ""
 
     def news_topics_list(self) -> list[str]:
         return [t.strip() for t in self.news_topics.split(",") if t.strip()]
+
+    def google_credentials_path(self) -> Path:
+        p = Path(self.google_credentials_file)
+        return p if p.is_absolute() else BASE_DIR / p
+
+    def google_token_path(self) -> Path:
+        p = Path(self.google_token_file)
+        return p if p.is_absolute() else BASE_DIR / p
 
     def persona_meta(self) -> dict[str, str]:
         return PERSONAS.get(self.persona, PERSONAS["custom"])
@@ -244,6 +256,7 @@ class Settings:
             "samsung_tv_mac": self.samsung_tv_mac,
             "roomba_ip": self.roomba_ip,
             "roomba_configured": bool(self.roomba_ip and self.roomba_blid and self.roomba_password),
+            "google_configured": self.google_token_path().exists(),
             "news_topics": self.news_topics,
             "persona": self.persona,
             "persona_display_name": meta["display_name"],
@@ -339,6 +352,10 @@ def load_settings() -> Settings:
         news_topics=get("NEWS_TOPICS", DEFAULT_NEWS_TOPICS).strip() or DEFAULT_NEWS_TOPICS,
         persona=persona,
         system_prompt=system_prompt,
+        google_credentials_file=get("GOOGLE_CREDENTIALS_FILE", "google_credentials.json").strip() or "google_credentials.json",
+        google_token_file=get("GOOGLE_TOKEN_FILE", "google_token.json").strip() or "google_token.json",
+        google_calendar_id=get("GOOGLE_CALENDAR_ID", "primary").strip() or "primary",
+        google_timezone=get("GOOGLE_TIMEZONE", "").strip(),
     )
 
 
@@ -362,6 +379,10 @@ def save_settings(s: Settings) -> None:
         f"NEWS_TOPICS={s.news_topics}",
         f"PERSONA={s.persona}",
         f"SYSTEM_PROMPT={s.system_prompt.replace(chr(10), ' ')}",
+        f"GOOGLE_CREDENTIALS_FILE={s.google_credentials_file}",
+        f"GOOGLE_TOKEN_FILE={s.google_token_file}",
+        f"GOOGLE_CALENDAR_ID={s.google_calendar_id}",
+        f"GOOGLE_TIMEZONE={s.google_timezone}",
     ]
     ENV_PATH.write_text("\n".join(lines) + "\n", encoding="utf-8")
     try:

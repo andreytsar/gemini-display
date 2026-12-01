@@ -26,6 +26,7 @@ from .config import (
     save_settings,
 )
 from .gemini_live import handle_live_websocket
+from .google_workspace import GoogleWorkspaceService
 from .news import GoogleNewsService
 from .roomba import RoombaController
 from .samsung_tv import SamsungTVController
@@ -55,6 +56,12 @@ roomba_controller = RoombaController(
     password=settings.roomba_password,
 )
 news_service = GoogleNewsService(cache_ttl_seconds=300)
+google_service = GoogleWorkspaceService(
+    token_file=settings.google_token_path(),
+    credentials_file=settings.google_credentials_path(),
+    calendar_id=settings.google_calendar_id,
+    default_timezone=settings.google_timezone or None,
+)
 
 
 @asynccontextmanager
@@ -62,6 +69,7 @@ async def lifespan(_app: FastAPI):
     yield
     camera_manager.force_stop()
     news_service.close()
+    await google_service.aclose()
     await weather_service.aclose()
 
 
@@ -306,6 +314,11 @@ async def api_roomba_status() -> dict[str, Any]:
     return await asyncio.to_thread(roomba_controller.get_status)
 
 
+@app.get("/api/google/status")
+async def api_google_status() -> dict[str, Any]:
+    return await google_service.get_status()
+
+
 @app.get("/api/news/briefing")
 async def api_news_briefing(language: str = "en", per_topic: int = 3) -> dict[str, Any]:
     return await asyncio.to_thread(
@@ -329,5 +342,12 @@ async def api_news_search(
 @app.websocket("/ws/live")
 async def ws_live(ws: WebSocket) -> None:
     await handle_live_websocket(
-        ws, settings, camera_manager, weather_service, tv_controller, roomba_controller, news_service
+        ws,
+        settings,
+        camera_manager,
+        weather_service,
+        tv_controller,
+        roomba_controller,
+        news_service,
+        google_service,
     )

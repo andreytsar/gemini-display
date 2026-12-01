@@ -22,6 +22,7 @@ from .config import (
     DEFAULT_SPEAKING_PACE,
     Settings,
 )
+from .google_workspace import GoogleWorkspaceService
 from .news import GoogleNewsService
 from .roomba import RoombaController
 from .samsung_tv import SamsungTVController
@@ -317,11 +318,216 @@ def _weather_function_declarations() -> list[types.FunctionDeclaration]:
     ]
 
 
+def _google_function_declarations() -> list[types.FunctionDeclaration]:
+    return [
+        types.FunctionDeclaration(
+            name="calendar_list_events",
+            description=(
+                "List or search upcoming or past events from the user's Google Calendar. "
+                "Use whenever the user asks about their schedule, meetings, appointments, agenda, "
+                "or availability for today, tomorrow, this week, or a specific date range."
+            ),
+            parameters=types.Schema(
+                type=types.Type.OBJECT,
+                properties={
+                    "start_date": types.Schema(
+                        type=types.Type.STRING,
+                        description="Start date in YYYY-MM-DD format (defaults to today in the user's local timezone).",
+                    ),
+                    "end_date": types.Schema(
+                        type=types.Type.STRING,
+                        description="Optional inclusive end date in YYYY-MM-DD format.",
+                    ),
+                    "days": types.Schema(
+                        type=types.Type.INTEGER,
+                        description="Number of days to fetch starting from start_date if end_date is omitted (1 to 30, default 1).",
+                    ),
+                    "query": types.Schema(
+                        type=types.Type.STRING,
+                        description="Optional search keyword to filter matching event titles/descriptions.",
+                    ),
+                    "limit": types.Schema(
+                        type=types.Type.INTEGER,
+                        description="Maximum number of events to return (1 to 25, default 15).",
+                    ),
+                    "include_secondary": types.Schema(
+                        type=types.Type.BOOLEAN,
+                        description="Whether to include visible secondary calendars (default true).",
+                    ),
+                },
+            ),
+        ),
+        types.FunctionDeclaration(
+            name="calendar_create_event",
+            description=(
+                "Create a new event on the user's primary Google Calendar. "
+                "For timed events use ISO 8601 datetime like '2026-12-03T15:00:00' (defaults to 60 minutes if end is omitted). "
+                "For all-day events use YYYY-MM-DD dates (end date is inclusive)."
+            ),
+            parameters=types.Schema(
+                type=types.Type.OBJECT,
+                properties={
+                    "title": types.Schema(
+                        type=types.Type.STRING,
+                        description="Short title/summary of the event.",
+                    ),
+                    "start": types.Schema(
+                        type=types.Type.STRING,
+                        description="Start date ('YYYY-MM-DD' for all-day) or ISO datetime ('YYYY-MM-DDTHH:MM:SS').",
+                    ),
+                    "end": types.Schema(
+                        type=types.Type.STRING,
+                        description="Optional end date (inclusive 'YYYY-MM-DD' for all-day) or ISO datetime.",
+                    ),
+                    "all_day": types.Schema(
+                        type=types.Type.BOOLEAN,
+                        description="Set true for an all-day event (auto-detected if start is YYYY-MM-DD).",
+                    ),
+                    "location": types.Schema(
+                        type=types.Type.STRING,
+                        description="Optional physical address or meeting location/link.",
+                    ),
+                    "description": types.Schema(
+                        type=types.Type.STRING,
+                        description="Optional notes or agenda for the event.",
+                    ),
+                    "attendees": types.Schema(
+                        type=types.Type.ARRAY,
+                        items=types.Schema(type=types.Type.STRING),
+                        description="Optional list of attendee email addresses.",
+                    ),
+                },
+                required=["title", "start"],
+            ),
+        ),
+        types.FunctionDeclaration(
+            name="calendar_update_event",
+            description=(
+                "Update/reschedule an existing Google Calendar event (title, start/end time, location, or description). "
+                "Always look up the event first with calendar_list_events to obtain its event_id (and calendar_id if non-primary)."
+            ),
+            parameters=types.Schema(
+                type=types.Type.OBJECT,
+                properties={
+                    "event_id": types.Schema(
+                        type=types.Type.STRING,
+                        description="The Google Calendar event_id returned by calendar_list_events.",
+                    ),
+                    "calendar_id": types.Schema(
+                        type=types.Type.STRING,
+                        description="Optional calendar_id if the event belongs to a secondary calendar.",
+                    ),
+                    "title": types.Schema(
+                        type=types.Type.STRING,
+                        description="Updated event title.",
+                    ),
+                    "start": types.Schema(
+                        type=types.Type.STRING,
+                        description="Updated start date (YYYY-MM-DD) or ISO datetime (YYYY-MM-DDTHH:MM:SS).",
+                    ),
+                    "end": types.Schema(
+                        type=types.Type.STRING,
+                        description="Updated end date (inclusive YYYY-MM-DD) or ISO datetime.",
+                    ),
+                    "all_day": types.Schema(
+                        type=types.Type.BOOLEAN,
+                        description="Optional flag to convert between timed and all-day.",
+                    ),
+                    "location": types.Schema(
+                        type=types.Type.STRING,
+                        description="Updated location.",
+                    ),
+                    "description": types.Schema(
+                        type=types.Type.STRING,
+                        description="Updated description/notes.",
+                    ),
+                },
+                required=["event_id"],
+            ),
+        ),
+        types.FunctionDeclaration(
+            name="gmail_list_messages",
+            description=(
+                "List or search emails in the user's Gmail inbox/account, and check unread inbox count. "
+                "Supports Gmail search queries such as 'from:alice', 'subject:invoice', 'is:unread', 'newer_than:2d'."
+            ),
+            parameters=types.Schema(
+                type=types.Type.OBJECT,
+                properties={
+                    "query": types.Schema(
+                        type=types.Type.STRING,
+                        description="Gmail search query (defaults to 'in:inbox' when empty).",
+                    ),
+                    "unread_only": types.Schema(
+                        type=types.Type.BOOLEAN,
+                        description="If true, filter to unread messages only.",
+                    ),
+                    "limit": types.Schema(
+                        type=types.Type.INTEGER,
+                        description="Number of messages to return (1 to 15, default 6).",
+                    ),
+                },
+            ),
+        ),
+        types.FunctionDeclaration(
+            name="gmail_read_message",
+            description=(
+                "Read the full body, sender, recipients, date, and attachment filenames of a specific Gmail message. "
+                "Use message_id returned by gmail_list_messages."
+            ),
+            parameters=types.Schema(
+                type=types.Type.OBJECT,
+                properties={
+                    "message_id": types.Schema(
+                        type=types.Type.STRING,
+                        description="The Gmail message_id to read.",
+                    ),
+                },
+                required=["message_id"],
+            ),
+        ),
+        types.FunctionDeclaration(
+            name="gmail_create_draft",
+            description=(
+                "Save an email draft in the user's Gmail Drafts folder WITHOUT sending it. "
+                "Use when the user asks to compose or draft a reply or new email. Always tell the user it was saved as a draft and not sent."
+            ),
+            parameters=types.Schema(
+                type=types.Type.OBJECT,
+                properties={
+                    "to": types.Schema(
+                        type=types.Type.STRING,
+                        description="Recipient email address(es).",
+                    ),
+                    "subject": types.Schema(
+                        type=types.Type.STRING,
+                        description="Email subject line.",
+                    ),
+                    "body": types.Schema(
+                        type=types.Type.STRING,
+                        description="Plain-text body of the email draft.",
+                    ),
+                    "cc": types.Schema(
+                        type=types.Type.STRING,
+                        description="Optional CC email address(es).",
+                    ),
+                    "reply_to_message_id": types.Schema(
+                        type=types.Type.STRING,
+                        description="Optional Gmail message_id being replied to (threads the draft properly).",
+                    ),
+                },
+                required=["to", "subject", "body"],
+            ),
+        ),
+    ]
+
+
 def build_smart_home_tools(
     tv: SamsungTVController | None,
     roomba: RoombaController | None,
     news: GoogleNewsService | None = None,
     weather: WeatherService | None = None,
+    google: GoogleWorkspaceService | None = None,
 ) -> list[types.Tool]:
     declarations: list[types.FunctionDeclaration] = []
     if tv and tv.configured:
@@ -332,6 +538,8 @@ def build_smart_home_tools(
         declarations.extend(_news_function_declarations())
     if weather is not None:
         declarations.extend(_weather_function_declarations())
+    if google and google.configured:
+        declarations.extend(_google_function_declarations())
     if not declarations:
         return []
     return [types.Tool(function_declarations=declarations)]
@@ -482,6 +690,96 @@ async def _execute_weather_tool(
     return {"ok": False, "error": f"Unknown tool: {name}"}, f"Unknown tool: {name}", "🌤️"
 
 
+async def _execute_google_tool(
+    google: GoogleWorkspaceService,
+    name: str,
+    args: dict[str, Any],
+) -> tuple[dict[str, Any], str, str]:
+    if name == "calendar_list_events":
+        start_date = args.get("start_date")
+        end_date = args.get("end_date")
+        days = args.get("days")
+        query = args.get("query")
+        limit = int(args.get("limit", 15) or 15)
+        include_secondary = args.get("include_secondary", True)
+        res = await google.list_events(
+            start_date=str(start_date) if start_date else None,
+            end_date=str(end_date) if end_date else None,
+            days=int(days) if days is not None else None,
+            query=str(query) if query else None,
+            limit=limit,
+            include_secondary=bool(include_secondary),
+        )
+        label = f"Calendar: {query}" if query else "Calendar events"
+        return res, label, "📅"
+    if name == "calendar_create_event":
+        title = str(args.get("title", "") or "")
+        start = str(args.get("start", "") or "")
+        end = args.get("end")
+        all_day = args.get("all_day")
+        location = args.get("location")
+        description = args.get("description")
+        attendees = args.get("attendees")
+        res = await google.create_event(
+            title=title,
+            start=start,
+            end=str(end) if end else None,
+            all_day=bool(all_day) if all_day is not None else None,
+            location=str(location) if location else None,
+            description=str(description) if description else None,
+            attendees=list(attendees) if isinstance(attendees, list) else None,
+        )
+        return res, f"Calendar add: {title or 'event'}", "📅"
+    if name == "calendar_update_event":
+        event_id = str(args.get("event_id", "") or "")
+        calendar_id = args.get("calendar_id")
+        title = args.get("title")
+        start = args.get("start")
+        end = args.get("end")
+        all_day = args.get("all_day")
+        location = args.get("location")
+        description = args.get("description")
+        res = await google.update_event(
+            event_id=event_id,
+            calendar_id=str(calendar_id) if calendar_id else None,
+            title=str(title) if title is not None else None,
+            start=str(start) if start is not None else None,
+            end=str(end) if end is not None else None,
+            all_day=bool(all_day) if all_day is not None else None,
+            location=str(location) if location is not None else None,
+            description=str(description) if description is not None else None,
+        )
+        return res, "Calendar updated", "📅"
+    if name == "gmail_list_messages":
+        query = str(args.get("query", "") or "")
+        unread_only = bool(args.get("unread_only", False))
+        limit = int(args.get("limit", 6) or 6)
+        res = await google.list_messages(query=query, unread_only=unread_only, limit=limit)
+        label = "Gmail: unread" if unread_only and not query else (f"Gmail: {query}" if query else "Gmail inbox")
+        return res, label, "📧"
+    if name == "gmail_read_message":
+        message_id = str(args.get("message_id", "") or "")
+        res = await google.read_message(message_id)
+        subj = res.get("subject") or "email"
+        return res, f"Gmail read: {subj[:36]}", "📧"
+    if name == "gmail_create_draft":
+        to = str(args.get("to", "") or "")
+        subject = str(args.get("subject", "") or "")
+        body = str(args.get("body", "") or "")
+        cc = args.get("cc")
+        reply_to = args.get("reply_to_message_id")
+        res = await google.create_draft(
+            to=to,
+            subject=subject,
+            body=body,
+            cc=str(cc) if cc else None,
+            reply_to_message_id=str(reply_to) if reply_to else None,
+        )
+        return res, f"Gmail draft: {to}", "📧"
+    icon = "📅" if name.startswith("calendar_") else "📧"
+    return {"ok": False, "error": f"Unknown tool: {name}"}, f"Unknown tool: {name}", icon
+
+
 def _execute_smart_home_tool(
     tv: SamsungTVController | None,
     roomba: RoombaController | None,
@@ -614,6 +912,7 @@ async def build_system_instruction(
     tv: SamsungTVController | None = None,
     roomba: RoombaController | None = None,
     news: GoogleNewsService | None = None,
+    google: GoogleWorkspaceService | None = None,
     language_mode: str = DEFAULT_LANGUAGE_MODE,
 ) -> str:
     now = datetime.now()
@@ -645,7 +944,7 @@ async def build_system_instruction(
         settings.system_prompt,
         pace_meta["instruction"],
         lang_rule,
-        f"Current local date and time: {now.strftime('%A, %d %B %Y, %H:%M')}.",
+        f"Current local date and time: {now.strftime('%A, %d %B %Y, %H:%M')} (ISO date: {now.strftime('%Y-%m-%d')}).",
         f"Location: {settings.weather_city}.",
     ]
     if tv and tv.configured:
@@ -681,6 +980,19 @@ async def build_system_instruction(
         "guessing, passing the standard English city name (e.g. 'Tokyo', 'London', 'Paris', 'New York') and optional "
         "country if ambiguous, then answer naturally in the user's language (English, Hebrew, or Russian)."
     )
+    if google and google.configured:
+        context_lines.append(
+            "Google Calendar & Gmail: You are connected to the user's Google Calendar and Gmail.\n"
+            "- Calendar: Check or search schedule/events with calendar_list_events, create new events with "
+            "calendar_create_event, and edit/reschedule existing events with calendar_update_event (always look up "
+            "the event_id first via calendar_list_events). Deleting calendar events is NOT supported — if asked to "
+            "delete an event, explain politely that deletion is disabled for safety.\n"
+            "- Gmail: Check or search emails with gmail_list_messages, read full emails with gmail_read_message, "
+            "and compose replies or new email drafts with gmail_create_draft. Sending emails directly is NOT enabled — "
+            "always tell the user clearly that the message was saved as a draft in Gmail and was NOT sent.\n"
+            "- Spoken summary: Summarize events and emails concisely in the user's active language (English, Hebrew, "
+            "or Russian) without reading raw URLs, raw email headers, or long email signatures aloud."
+        )
     try:
         w = await asyncio.wait_for(
             weather_service.get_weather(
@@ -717,6 +1029,7 @@ async def handle_live_websocket(
     tv: SamsungTVController | None = None,
     roomba: RoombaController | None = None,
     news: GoogleNewsService | None = None,
+    google: GoogleWorkspaceService | None = None,
 ) -> None:
     await ws.accept()
 
@@ -780,7 +1093,7 @@ async def handle_live_websocket(
 
     try:
         system_instruction = await build_system_instruction(
-            settings, weather_service, tv, roomba, news, language_mode=lang_mode
+            settings, weather_service, tv, roomba, news, google, language_mode=lang_mode
         )
 
         client = genai.Client(
@@ -814,7 +1127,7 @@ async def handle_live_websocket(
                 parts=[types.Part(text=system_instruction)]
             ),
         )
-        tools = build_smart_home_tools(tv, roomba, news, weather_service)
+        tools = build_smart_home_tools(tv, roomba, news, weather_service, google)
         if tools:
             config_kwargs["tools"] = tools
 
@@ -986,6 +1299,10 @@ async def handle_live_websocket(
                                     if fn_name.startswith("weather_"):
                                         result, label, icon = await _execute_weather_tool(
                                             weather_service, settings, fn_name, fn_args
+                                        )
+                                    elif fn_name.startswith(("calendar_", "gmail_")) and google:
+                                        result, label, icon = await _execute_google_tool(
+                                            google, fn_name, fn_args
                                         )
                                     else:
                                         result, label, icon = await asyncio.to_thread(

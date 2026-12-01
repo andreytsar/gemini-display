@@ -1,5 +1,7 @@
 .env
 tv_token.txt
+google_credentials.json
+google_token.json
 .venv/
 __pycache__/
 *.py[cod]
